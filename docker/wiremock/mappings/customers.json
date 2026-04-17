@@ -1,0 +1,36 @@
+{
+  "mappings": [
+    {
+      "name": "Get Customer by ID — simulates 300ms external API delay",
+      "request": {
+        "method": "GET",
+        "urlPathPattern": "/api/customers/([0-9]+)"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "fixedDelayMilliseconds": 300,
+        "jsonBody": {
+          "id": "{{request.pathSegments.[2]}}",
+          "name": "Customer {{request.pathSegments.[2]}}",
+          "email": "customer{{request.pathSegments.[2]}}@example.com",
+          "plan": "premium",
+          "source": "wiremock-external-api"
+        }
+      }
+    },
+    {
+      "name": "Health check",
+      "request": {
+        "method": "GET",
+        "url": "/__admin/health"
+      },
+      "response": {
+        "status": 200,
+        "body": "OK"
+      }
+    }
+  ]
+}

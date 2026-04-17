@@ -1,0 +1,108 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Módulo 2 Lab — Docker Compose
+# Levanta: PostgreSQL · WireMock · Prometheus · Grafana
+#
+# Uso:
+#   docker-compose up -d        → levantar todo en background
+#   docker-compose ps           → verificar que están UP
+#   docker-compose logs -f app  → ver logs de la app
+#   docker-compose down -v      → bajar todo y borrar volúmenes
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL ─────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: lab-postgres
+    environment:
+      POSTGRES_DB: concurrencylab
+      POSTGRES_USER: labuser
+      POSTGRES_PASSWORD: labpass
+    command: postgres -c max_connections=300
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U labuser -d concurrencylab"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - lab-network
+
+  # ── WireMock (External API simulada con 300ms delay) ──────────────────────
+  wiremock:
+    image: wiremock/wiremock:3.5.4
+    container_name: lab-wiremock
+    ports:
+      - "9090:8080"
+    volumes:
+      - ./docker/wiremock:/home/wiremock
+    command:
+      - "--root-dir=/home/wiremock"
+      - "--port=8080"
+      - "--global-response-templating"
+      - "--verbose"
+      - "--async-response-enabled"
+      - "true"
+      - "--async-response-threads"
+      - "500"
+      - "--container-threads"
+      - "500"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/__admin/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - lab-network
+
+  # ── Prometheus ────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: lab-prometheus
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/etc/prometheus/console_libraries"
+      - "--web.console.templates=/etc/prometheus/consoles"
+      - "--web.enable-lifecycle"
+    networks:
+      - lab-network
+
+  # ── Grafana ────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: lab-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - lab-network
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  lab-network:
+    driver: bridge
